@@ -1,0 +1,1 @@
+{ "functions": { "api/freightos.mjs": { "maxDuration": 60 } } }

@@ -238,6 +238,8 @@ function refreshPortInputsFromState(){
   }
  });
 }
+const CONTAINER_CAP={container20:{m3:28,kg:24000},container40:{m3:60,kg:26000}}; // capacidades prácticas aproximadas: validar con la naviera
+function containersNeeded(){const c=CONTAINER_CAP[$('loadType').value];if(!c)return 1;return Math.max(1,Math.ceil(num('m3')/c.m3),Math.ceil(num('kg')/c.kg));}
 function getData(){
  return {
   product:$('product').value.trim()||'Mercadería',hs:$('hs').value.trim(),origin:IMPORT_PORTS.find(p=>p.code===$('importOrigin').value)||IMPORT_PORTS[0],
@@ -253,7 +255,7 @@ function readPort(p){
  const toN=v=>v===""?null:Math.max(0,Number(v)||0);
  const live=LIVE_FREIGHT[p.key]||null;
  const freightManual=toN(data.freight);
- const freight=freightManual!==null?freightManual:(live?.price??null);
+ const qty=containersNeeded();const freight=freightManual!==null?freightManual:(live?live.price*qty:null);
  const road=ROAD_DISTANCES[p.key]||{};
  const isArgentina=p.routeType==="argentina";
  const kmBorder=isArgentina?0:(toN(data.kmBorder)??road.toBorder??null);
@@ -262,7 +264,7 @@ function readPort(p){
  const rate=getData().truckRate;
  if(truck===null&&rate!==null&&kmArgentina!==null){
   const totalKm=isArgentina?kmArgentina:(kmBorder!==null?kmBorder+kmArgentina:null);
-  if(totalKm!==null)truck=totalKm*rate;
+  if(totalKm!==null)truck=totalKm*rate*qty;
  }
  const portFees=live?.portChargesRequested?0:toN(data.portFees);
  const transitFees=isArgentina?0:toN(data.transitFees);
@@ -368,7 +370,7 @@ function render(){
    ${kv('Valor FOB',data.fob)}${kv('Flete marítimo',best.freight)}${kv('Seguro de carga (prima manual cotizada)',best.marineInsurance)}${best.freightSource==='live'?kv('Cargos locales de origen','Solicitados dentro del promedio Freightos; sin desglose'):kv('Gastos de origen/embarque',best.originFees)}${best.portFeesSource==='live_included'?kv('Cargos portuarios','Solicitados dentro del promedio Freightos; sin desglose'):kv('Costo terminal / puerto',best.portFees)}${kv(best.isArgentina?'Tránsito / reexportación (no aplica)':'Tránsito, garantía y reexportación',best.transitFees)}${kv(best.isArgentina?'Camión interno desde puerto argentino':'Camión internacional + tramo argentino',best.truckTotal)}${best.isArgentina?kv('Tributos del país del puerto',0):(data.customsMode==='nationalize'?kv('Derecho e IVA del país del puerto',best.hostDuty+best.hostVat):kv('Tributos locales suspendidos*',0))}${kv('Derecho de importación argentino',best.argDuty)}${kv('Tasa de estadística argentina',best.argStats)}${kv('IVA de importación argentino',best.argVat)}${kv('Percepción adicional IVA',best.argIvaPerception)}${kv('Percepción de Ganancias',best.argGanPerception)}${kv('Percepción de IIBB',best.argIibbPerception)}${kv('Despachante y entrada argentina',best.broker+best.entry)}${kv('Desembolso bruto',best.cash,'total')}${kv('IVA y percepciones recuperables descontados',best.argVatRecoverable+best.hostVatRecoverable+best.perceptionsRecoverable)}${kv('Costo económico total',best.economic,'total')}${kv('Costo económico por unidad',best.unitCost,'total')}${data.tc>0?kv('Costo económico total (ARS)',`ARS ${fmt(best.economic*data.tc,0)}`):''}${data.tc>0?kv('Costo económico por unidad (ARS)',`ARS ${fmt(best.unitCost*data.tc,2)}`):''}
   </div><div class="card"><h2>Resultado comercial estimado</h2>${kv('Precio de venta por unidad',data.salePrice)}${kv('Costo total por unidad',best.unitCost)}${kv('Ganancia estimada por unidad',best.profitUnit??0)}${kv('Margen sobre venta',best.margin===null?'N/D':pct(best.margin))}${kv('Ganancia estimada del embarque',best.profitUnit===null?'N/D':best.profitUnit*data.units,'total')}<p class="footer-note">La ganancia no incluye costos comerciales adicionales no cargados (financiación, almacenamiento posterior, distribución local, comisiones, impuestos sobre ventas u otros costos empresariales).</p></div></div>`;
  }
- h+=`<div class="card"><h2>Cobertura de datos de esta comparación</h2>${kv('Alternativas evaluadas',`${DESTINATIONS.length} (10 regionales + 10 argentinas)`)}${kv('Rutas con flete marítimo',`${priced}/${DESTINATIONS.length}`)}${kv('Fletes Freightos LIVE',`${totalLive}/${DESTINATIONS.length}`)}${kv('Rutas con distancia vial',`${roadCount}/${DESTINATIONS.length}`)}${kv('Rutas con cálculo integral completo',`${complete.length}/${DESTINATIONS.length}`)}${kv('Tipo de régimen',data.customsMode==='transit'?'Tránsito internacional / depósito':'Nacionalización y reexportación')}<p class="footer-note">Última actualización de distancias: ${ROAD_UPDATED?escapeHTML(ROAD_UPDATED):'no consultada'}. Última actualización de fletes: ${FREIGHT_UPDATED?escapeHTML(FREIGHT_UPDATED):'no consultada'}. Dólar: ${FX_INFO?escapeHTML(FX_INFO.updatedAt):'no actualizado'}.</p></div>`;
+ h+=`<div class="card"><h2>Cobertura de datos de esta comparación</h2>${kv('Alternativas evaluadas',`${DESTINATIONS.length} (10 regionales + 10 argentinas)`)}${kv('Rutas con flete marítimo',`${priced}/${DESTINATIONS.length}`)}${kv('Fletes Freightos LIVE',`${totalLive}/${DESTINATIONS.length}`)}${kv('Rutas con distancia vial',`${roadCount}/${DESTINATIONS.length}`)}${kv('Rutas con cálculo integral completo',`${complete.length}/${DESTINATIONS.length}`)}${kv('Contenedores estimados (según m³ y kg)',String(containersNeeded()))}${kv('Tipo de régimen',data.customsMode==='transit'?'Tránsito internacional / depósito':'Nacionalización y reexportación')}<p class="footer-note">Última actualización de distancias: ${ROAD_UPDATED?escapeHTML(ROAD_UPDATED):'no consultada'}. Última actualización de fletes: ${FREIGHT_UPDATED?escapeHTML(FREIGHT_UPDATED):'no consultada'}. Dólar: ${FX_INFO?escapeHTML(FX_INFO.updatedAt):'no actualizado'}.</p></div>`;
  $('results').innerHTML=h;
  $('fxStatus').textContent=FX_INFO?`${FX_INFO.name} actualizado`:'Tipo de cambio pendiente';
  $('freightStatus').textContent=`Fletes LIVE: ${totalLive}/${DESTINATIONS.length}`;
@@ -404,7 +406,7 @@ async function fetchFreight(){
   const config=await health.json();if(!config.configured)throw new Error('Falta configurar FREIGHTOS_API_KEY en las variables privadas de Vercel.');
   const type=$('loadType').value;if(type==='loose')throw new Error('Para carga suelta ingresá cotizaciones manuales; esta conexión está preparada para contenedores de 20′/40′.');
   const origin=$('importOrigin').value;
-  const results=await runPool(DESTINATIONS,2,async d=>{const res=await fetch(API_PATH,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(makePayload(origin,d.code,type))});const j=await res.json().catch(()=>({}));if(!res.ok)throw new Error(j.message||j.error||`HTTP ${res.status}`);return {key:d.key,quote:parseLiveQuote(j)};});
+  const results=await runPool(DESTINATIONS,2,async d=>{const res=await fetch(`${API_PATH}?origin=${origin}&dest=${d.code}&type=${type}`);const j=await res.json().catch(()=>({}));if(!res.ok)throw new Error(j.message||j.error||`HTTP ${res.status}`);return {key:d.key,quote:parseLiveQuote(j)};});
   LIVE_FREIGHT={};const problems=[];
   results.forEach((x,i)=>{const d=DESTINATIONS[i];if(x.status!=='fulfilled'){problems.push(`${d.city}: ${x.reason?.message||'sin respuesta'}`);return;}if(!x.value.quote){problems.push(`${d.city}: sin tarifa devuelta`);return;}LIVE_FREIGHT[x.value.key]=x.value.quote;});
   FREIGHT_UPDATED=new Date().toLocaleString('es-AR');render();const n=Object.keys(LIVE_FREIGHT).length;
@@ -426,7 +428,9 @@ async function updateRoadDistances(){
  const btn=$('btnRoad');btn.disabled=true;btn.textContent='Calculando rutas…';$('liveNotice').className='notice';$('liveNotice').textContent='Consultando rutas viales desde cada puerto argentino al destino final y desde cada puerto extranjero a la frontera y luego al destino argentino…';
  try{
   const destination=ARG_DESTS[$('argDestination').value];
+  const destId=$('argDestination').value;let STATIC={};try{const r=await fetch('/data/distances.json');if(r.ok)STATIC=await r.json();}catch{}
   const answers=await runPool(DESTINATIONS,2,async d=>{
+   const pre=STATIC[d.key]?.[destId];if(pre)return {key:d.key,...pre};
    if(d.routeType==='argentina')return {key:d.key,direct:await osrmKm(d.coords,destination.coords)};
    const toBorder=await osrmKm(d.coords,d.border);
    const inArgentina=await osrmKm(d.border,destination.coords);
@@ -461,7 +465,7 @@ function bindEvents(){
  $('form').addEventListener('change',ev=>{
   if(ev.target.id==='customsMode'){$('hostModeNote').textContent=ev.target.value==='transit'?'En tránsito internacional no se nacionaliza la mercadería en el país de entrada: no se suman derechos ni IVA locales de importación. Se incluyen los gastos de tránsito/garantía informados para cada puerto.':'Al nacionalizar en el país del puerto, se suman el derecho y el IVA locales ingresados para cada puerto. No se presume devolución del derecho; el IVA se descuenta solo si se marca recuperable y la normativa lo permite.';}
   if(ev.target.id==='argDestination'){ROAD_DISTANCES={};ROAD_UPDATED=null;render();updateRoadDistances();return;}
-  if(['importOrigin','loadType','fob','kg','m3','units'].includes(ev.target.id)){LIVE_FREIGHT={};FREIGHT_UPDATED=null;render();if(location.protocol!=='file:')fetchFreight();return;}
+  if(['importOrigin','loadType'].includes(ev.target.id)){LIVE_FREIGHT={};FREIGHT_UPDATED=null;render();if(location.protocol!=='file:')fetchFreight();return;}
   render();
  });
  $('btnFreight').addEventListener('click',fetchFreight);$('btnRoad').addEventListener('click',updateRoadDistances);$('btnFx').addEventListener('click',updateFX);$('btnTariffs').addEventListener('click',openFreeTariffSource);
