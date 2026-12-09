@@ -91,9 +91,10 @@ h2{margin:0 0 10px;font-size:16px}h3{margin:0 0 8px;font-size:14px}.muted{color:
   </fieldset>
   <fieldset>
     <legend>4. Tributos al importar definitivamente en Argentina</legend>
-    <div class="actions"><button type="button" id="btnTariffs" class="secondary">Consultar arancel automático por NCM</button><span id="tariffStatus" class="footer-note">Ingresá NCM de 8 dígitos para consultar.</span></div>
+    <div class="actions"><button type="button" id="btnTariffs" class="secondary">Abrir consulta gratuita de aranceles (VUCE)</button><span id="tariffStatus" class="footer-note">Consultá el tributo oficial y cargá la alícuota verificada en el campo inferior.</span></div>
+    <p class="footer-note"><a href="https://www.vuce.gob.ar/" target="_blank" rel="noopener">VUCE / CIVUCE — consulta pública y gratuita</a> · <a href="https://polcom.mercosur.int/public/ncm/vigente/list" target="_blank" rel="noopener">POLCOM — NCM y Arancel Externo Común del MERCOSUR</a></p>
     <div class="grid2">
-      <label>Derecho de importación (%)<input id="argDuty" type="number" min="0" step="0.01" placeholder="Auto por NCM (API) o validar"></label>
+      <label>Derecho de importación (%)<input id="argDuty" type="number" min="0" step="0.01" placeholder="Ingresar desde VUCE / validar"></label>
       <label>Tasa de estadística (%)<input id="argStats" type="number" min="0" step="0.01" placeholder="No informada por API; validar"></label>
       <label>IVA importación (%)<input id="argVat" type="number" min="0" step="0.01" placeholder="Según NCM"></label>
       <label>Percepción adicional de IVA (%)<input id="argIvaPerception" type="number" min="0" step="0.01" placeholder="Según régimen"></label>
@@ -103,7 +104,7 @@ h2{margin:0 0 10px;font-size:16px}h3{margin:0 0 8px;font-size:14px}.muted{color:
     </div>
     <label class="inline-check" style="margin-top:12px"><input id="recoverArgVat" type="checkbox" checked>IVA argentino recuperable para la empresa</label>
     <label class="inline-check" style="margin-top:8px"><input id="recoverPerceptions" type="checkbox">Percepciones argentinas computables/recuperables según mi situación fiscal</label>
-    <p class="footer-note">El derecho intrazona/extrazona se consulta automáticamente por NCM con Nomenclator (clave API privada). La API no devuelve tasa de estadística ni IVA: esos campos requieren validación. El régimen, SIM, origen y certificado pueden cambiar la alícuota.</p>
+    <p class="footer-note">Alternativa gratuita: en VUCE/CIVUCE seleccioná Importación, ingresá la posición arancelaria y el país de origen para revisar tributos, preferencias e intervenciones. Para ver el detalle de posición e intervenciones se requiere la posición SIM de 11 dígitos. Cargá manualmente aquí el derecho de importación verificado. POLCOM permite consultar la NCM de 8 dígitos y el AEC del MERCOSUR, pero el AEC no sustituye automáticamente el derecho efectivamente aplicable en Argentina: pueden existir excepciones, aperturas SIM, preferencias y medidas específicas.</p>
   </fieldset>
   <fieldset id="hostTaxFieldset">
     <legend>5. Impuestos en el país del puerto</legend>
@@ -122,7 +123,7 @@ h2{margin:0 0 10px;font-size:16px}h3{margin:0 0 8px;font-size:14px}.muted{color:
     <button type="button" id="btnFreight">Actualizar fletes de todos los puertos</button>
     <button type="button" id="btnFx" class="secondary">Actualizar dólar</button>
   </div>
-  <p class="footer-note">La aplicación consulta automáticamente fletes, cargos portuarios solicitados en Freightos, distancias viales, tipo de cambio y derecho de importación por NCM. El seguro de carga requiere prima cotizada por aseguradora. El camión requiere tarifa/cotización; el tránsito/reexportación y algunas tasas no tienen una API pública universal. Freightos gratuito: 10 consultas/día; este ciclo compara 20 puertos y necesita una cuota superior.</p>
+  <p class="footer-note">La aplicación consulta automáticamente fletes y cargos disponibles en Freightos, distancias viales y tipo de cambio. Los aranceles argentinos se consultan gratuitamente en VUCE/CIVUCE y se cargan en el campo correspondiente; POLCOM ofrece NCM y AEC del MERCOSUR como referencia. El seguro requiere cotización; el camión, tránsito/reexportación y algunas tasas no tienen una API pública universal. Freightos puede tener límites de uso según el plan habilitado.</p>
 </form>
 
 <section class="results">
@@ -210,8 +211,6 @@ const escapeHTML=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;"
 const API_PATH="/api/freightos";
 let LIVE_FREIGHT={};let ROAD_DISTANCES={};let FX_INFO=null;
 const PORT_INPUTS=Object.fromEntries(DESTINATIONS.map(d=>[d.key,{freight:"",portFees:"",transitFees:"",kmBorder:"",kmArgentina:"",truckQuote:"",hostDuty:"",hostVat:""}]));
-const AUTO_TARIFF={};
-const API_TARIFFS="/api/tariffs";
 
 function fillSelects(){
  $('importOrigin').innerHTML=IMPORT_PORTS.map(p=>`<option value="${p.code}">${escapeHTML(p.name)} — ${escapeHTML(p.country)}</option>`).join('');
@@ -441,26 +440,14 @@ async function updateRoadDistances(){
  }catch(err){$('liveNotice').className='notice bad';$('liveNotice').textContent=`No se pudieron consultar las distancias: ${err.message}`;}
  finally{btn.disabled=false;btn.textContent='Actualizar distancias por carretera';render();}
 }
-async function fetchTariffs(){
+function openFreeTariffSource(){
  const ncm=$('hs').value.replace(/\D/g,'');
- if(!/^\d{8}$/.test(ncm)){$('tariffStatus').textContent='La consulta requiere NCM de exactamente 8 dígitos, sin contar aperturas SIM.';return;}
- $('btnTariffs').disabled=true;$('tariffStatus').textContent='Consultando derecho de importación por NCM…';
- try{
-  const res=await fetch(`${API_TARIFFS}?ncm=${encodeURIComponent(ncm)}`,{cache:'no-store'});
-  const j=await res.json().catch(()=>({}));
-  if(!res.ok)throw new Error(j.message||j.error||`HTTP ${res.status}`);
-  if(!j.found)throw new Error(j.reason||'La fuente no tiene dato para ese NCM; puede requerir apertura SIM.');
-  const intrazone=$('preferentialOrigin').checked;
-  const eligibleOrigin=['BR','PY','UY','BO'].includes($('originCountry').value);
-  if(intrazone&&!eligibleOrigin){if(AUTO_TARIFF.ncm==ncm){$('argDuty').value='';AUTO_TARIFF.ncm=null;}throw new Error('El país de origen seleccionado no es socio MERCOSUR para esta selección intrazona.');}
-  const rate=intrazone?j.import_duty_intrazone:j.import_duty_extrazone;
-  if(rate===null||rate===undefined)throw new Error('La API no devolvió la alícuota seleccionada.');
-  $('argDuty').value=rate;AUTO_TARIFF.ncm=ncm;AUTO_TARIFF.rate=rate;AUTO_TARIFF.source=j.source;AUTO_TARIFF.queriedAt=j.queried_at;
-  const zone=intrazone?'intrazona (requiere origen elegible y certificado válido)':'extrazona';
-  $('tariffStatus').textContent=`Derecho ${zone}: ${rate}% · fuente ${j.source||'Nomenclator/ARCA'} · ${j.queried_at||'sin fecha'}. Estadística/IVA no incluidos.`;
-  render();
- }catch(err){$('tariffStatus').textContent=`No se pudo completar el arancel: ${err.message}`;}
- finally{$('btnTariffs').disabled=false;}
+ if(ncm && !/^\d{8}$/.test(ncm) && !/^\d{11}$/.test(ncm)){
+  $('tariffStatus').textContent='Ingresá una NCM de 8 dígitos o una posición SIM de 11 dígitos. La consulta oficial es gratuita.';
+  return;
+ }
+ window.open('https://www.vuce.gob.ar/','_blank','noopener,noreferrer');
+ $('tariffStatus').textContent='VUCE se abrió en otra pestaña. Seleccioná Importación, indicá la NCM/SIM y el país de origen. Luego copiá la alícuota de derecho de importación verificada al campo de esta aplicación. Para NCM y AEC regional, usá también el enlace POLCOM.';
 }
 
 async function updateFX(){
@@ -475,18 +462,14 @@ function bindEvents(){
   if(ev.target.id==='customsMode'){$('hostModeNote').textContent=ev.target.value==='transit'?'En tránsito internacional no se nacionaliza la mercadería en el país de entrada: no se suman derechos ni IVA locales de importación. Se incluyen los gastos de tránsito/garantía informados para cada puerto.':'Al nacionalizar en el país del puerto, se suman el derecho y el IVA locales ingresados para cada puerto. No se presume devolución del derecho; el IVA se descuenta solo si se marca recuperable y la normativa lo permite.';}
   if(ev.target.id==='argDestination'){ROAD_DISTANCES={};ROAD_UPDATED=null;render();updateRoadDistances();return;}
   if(['importOrigin','loadType','fob','kg','m3','units'].includes(ev.target.id)){LIVE_FREIGHT={};FREIGHT_UPDATED=null;render();if(location.protocol!=='file:')fetchFreight();return;}
-  if(ev.target.id==='originCountry'&&AUTO_TARIFF.ncm)fetchTariffs();
   render();
  });
- $('btnFreight').addEventListener('click',fetchFreight);$('btnRoad').addEventListener('click',updateRoadDistances);$('btnFx').addEventListener('click',updateFX);$('btnTariffs').addEventListener('click',fetchTariffs);
- $('hs').addEventListener('input',()=>{const ncm=$('hs').value.replace(/\D/g,'');if(AUTO_TARIFF.ncm&&AUTO_TARIFF.ncm!==ncm){$('argDuty').value='';AUTO_TARIFF.ncm=null;$('tariffStatus').textContent='NCM modificado; esperando nueva consulta arancelaria.';}});
- $('hs').addEventListener('blur',()=>{if(/^\d{8}$/.test($('hs').value.replace(/\D/g,'')))fetchTariffs();});
- $('preferentialOrigin').addEventListener('change',()=>{if(AUTO_TARIFF.ncm)fetchTariffs();});
+ $('btnFreight').addEventListener('click',fetchFreight);$('btnRoad').addEventListener('click',updateRoadDistances);$('btnFx').addEventListener('click',updateFX);$('btnTariffs').addEventListener('click',openFreeTariffSource);
+ $('hs').addEventListener('input',()=>{$('tariffStatus').textContent='Cuando tengas la alícuota oficial de VUCE, ingresala manualmente en Derecho de importación (%).';});
 }
 fillSelects();bindTableEvents();bindEvents();render();
 // Autocarga fuentes públicas y cotizaciones al abrir la app. Freightos puede requerir plan >10 consultas/día.
 updateFX();updateRoadDistances();
-if(/^\d{8}$/.test($('hs').value.replace(/\D/g,'')))fetchTariffs();
 if(location.protocol!=='file:')setTimeout(fetchFreight,1200);
 </script>
 </body>
