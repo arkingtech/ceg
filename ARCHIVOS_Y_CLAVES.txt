@@ -1,0 +1,18 @@
+COMERCIO REGIONAL AUTOMATIZADO — ESTRUCTURA DEL PROYECTO
+
+Archivos que deben quedar en la raíz del proyecto:
+- index.html
+- README.md
+- .env.example (archivo oculto en macOS; Finder > Cmd + Shift + . para mostrarlo)
+- api/freightos.js
+- api/tariffs.js
+
+IMPORTANTE:
+- tariffs.js está dentro de la carpeta api, no en la raíz.
+- .env.example es solo una plantilla de referencia; Vercel no necesita subirlo para leer las variables.
+- Las claves reales se crean en Vercel > Project > Settings > Environment Variables.
+- No publiques claves reales en GitHub ni las escribas dentro de index.html.
+
+Variables que se agregarán en Vercel:
+FREIGHTOS_API_KEY
+NOMENCLATOR_API_KEY
